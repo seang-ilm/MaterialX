@@ -103,9 +103,26 @@ macro (setup_python_module)
     # non-python libraries of the same name (which aren't prefixed by "lib"
     # on Windows).
     set_target_properties (${target_name} PROPERTIES
-            LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/python/site-packages
-            ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/python/site-packages
+            LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib/python/site-packages
+            ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/lib/python/site-packages
             )
+
+    if (OSL_RELOCATABLE_RPATH AND UNIX)
+        # The module is installed several levels below the library directory,
+        # so the RPATH shared by the other targets doesn't lead back to it.
+        get_filename_component (_module_install_dir
+                                "${PYTHON_SITE_DIR}/${lib_MODULE}" ABSOLUTE
+                                BASE_DIR "${CMAKE_INSTALL_PREFIX}")
+        file (RELATIVE_PATH _module_to_libdir
+              "${_module_install_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+        if (APPLE)
+            set (_module_origin "@loader_path")
+        else ()
+            set (_module_origin "$ORIGIN")
+        endif ()
+        set_property (TARGET ${target_name} APPEND PROPERTY
+                      INSTALL_RPATH "${_module_origin}/${_module_to_libdir}")
+    endif ()
 
     install (TARGETS ${target_name}
              RUNTIME DESTINATION ${PYTHON_SITE_DIR}/${lib_MODULE} COMPONENT user
