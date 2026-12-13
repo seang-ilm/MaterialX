@@ -141,7 +141,15 @@ Notes on this backend:
 - It is a CPU path tracer and uses per-sample progressive rendering.  Each
   completed sample pass is uploaded to the render view, so the image refines
   while the renderer continues in the background.
-- It does not currently support denoising.
+- Denoising uses a `3x3` OpenImageIO median filter on the `Combined` pass,
+  starting at the configured `Start Sample`.  The `Passes` control repeats the
+  filter between 1 and 3 times (default 2).  Instead of replacing the whole
+  image, the filtered result is blended only into pixels whose luminance is a
+  strong positive outlier relative to the median, which suppresses bright
+  fireflies while preserving most detail and highlights.  The `Outlier
+  Threshold` control sets the luminance ratio above which a pixel is treated as
+  an outlier (default 1.5); higher values are more conservative.  It only
+  affects the displayed and captured frame, not the accumulated render result.
 - It uses a constant screen color as the visible background.  When an HDRI
   environment map is available, it is used for scene lighting only and is not
   shown behind the object.  The `Lighting` menu scales the environment

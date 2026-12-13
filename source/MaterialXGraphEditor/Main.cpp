@@ -13,6 +13,7 @@
 
 #include <GLFW/glfw3.h>
 
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <chrono>
@@ -39,6 +40,7 @@ const std::string options =
     "    --renderPass [NAME]            Specify the render pass to display (e.g. combined, albedo)\n"
     "    --denoise [true|false]         Enable the CPU denoiser (default true)\n"
     "    --denoiseStartSample [N]       Number of samples to render before denoising begins (default 16)\n"
+    "    --denoiseThreshold [FACTOR]    Luminance ratio above which a pixel is treated as a denoise outlier (default 1.5)\n"
     "    --samples [N]                  Maximum number of samples to render (default 4096)\n"
     "    --lightIntensity [FACTOR]      Environment lighting intensity multiplier (default 0.75)\n"
     "    --previewWidth [WIDTH]         Specify the width for image previews\n"
@@ -88,6 +90,7 @@ int main(int argc, char* const argv[])
     std::string renderPass;
     bool denoise = true;
     int denoiseStartSample = 16;
+    float denoiseThreshold = 1.5f;
     int maxSamples = 4096;
     float lightIntensity = 0.75f;
     bool pinsOnBorder = true;
@@ -157,6 +160,10 @@ int main(int argc, char* const argv[])
         else if (token == "--denoiseStartSample")
         {
             parseToken(nextToken, "integer", denoiseStartSample);
+        }
+        else if (token == "--denoiseThreshold")
+        {
+            parseToken(nextToken, "float", denoiseThreshold);
         }
         else if (token == "--samples")
         {
@@ -314,6 +321,7 @@ int main(int argc, char* const argv[])
     }
     graph->setDenoise(denoise);
     graph->setDenoiseStartSample(denoiseStartSample);
+    graph->setDenoiseThreshold(std::max(1.0f, denoiseThreshold));
     graph->setMaxSamples(maxSamples);
     graph->setLightIntensity(lightIntensity);
     if (!captureFilename.empty())

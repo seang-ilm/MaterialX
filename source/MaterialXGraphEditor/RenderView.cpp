@@ -386,6 +386,24 @@ void RenderView::setDenoiseStartSample(int samples)
     }
 }
 
+void RenderView::setDenoisePasses(int passes)
+{
+    _settings.denoisePasses = passes;
+    if (_activePipeline)
+    {
+        applySettings(*_activePipeline);
+    }
+}
+
+void RenderView::setDenoiseThreshold(float threshold)
+{
+    _settings.denoiseThreshold = threshold;
+    if (_activePipeline)
+    {
+        applySettings(*_activePipeline);
+    }
+}
+
 void RenderView::setMaxSamples(int samples)
 {
     _settings.maxSamples = samples;

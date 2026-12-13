@@ -17,6 +17,9 @@
 
 #include <MaterialXGenShader/Util.h>
 
+#include <OpenImageIO/imagebuf.h>
+#include <OpenImageIO/imagebufalgo.h>
+
 #ifndef MATERIALX_OSL_STDOSL_PATH
 #define MATERIALX_OSL_STDOSL_PATH ""
 #endif
@@ -36,11 +39,96 @@ namespace
 
 const double MATERIAL_SETTLE_SECONDS = 0.5;
 const int TESTRENDER_PREVIEW_BOUNCES = 8;
+const int TESTRENDER_DENOISE_KERNEL_SIZE = 3;
+const int TESTRENDER_MAX_DENOISE_PASSES = 3;
+const float TESTRENDER_DENOISE_MIN_LUMINANCE = 1.0e-4f;
 
 double currentTimeSeconds()
 {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
+}
+
+// Apply a selective median filter to the published preview frame.  The median
+// image suppresses fireflies, but is only blended into pixels that are strong
+// positive outliers relative to their local median.  Clean pixels, edges, and
+// most highlights are left untouched.  The filter is only used for display and
+// capture; it does not change the accumulated render.
+bool denoiseFrame(std::vector<float>& frame, int width, int height, int passes,
+                  float threshold)
+{
+    if (width <= 0 || height <= 0 || passes <= 0)
+    {
+        return false;
+    }
+
+    const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+    if (frame.size() < pixelCount * 3)
+    {
+        return false;
+    }
+
+    const OIIO::ImageSpec spec(width, height, 3, OIIO::TypeDesc::FLOAT);
+    const OIIO::ImageBuf source(spec, frame.data());
+    OIIO::ImageBuf ping(spec);
+    OIIO::ImageBuf pong(spec);
+    const OIIO::ImageBuf* input = &source;
+    OIIO::ImageBuf* output = &ping;
+    for (int i = 0; i < passes; ++i)
+    {
+        if (!OIIO::ImageBufAlgo::median_filter(*output, *input,
+                                               TESTRENDER_DENOISE_KERNEL_SIZE,
+                                               TESTRENDER_DENOISE_KERNEL_SIZE))
+        {
+            return false;
+        }
+        input = output;
+        output = (output == &ping) ? &pong : &ping;
+    }
+
+    // Keep the original frame intact while reading back the median image so
+    // that only flagged outliers are replaced.
+    std::vector<float> median(pixelCount * 3);
+    if (!input->get_pixels(OIIO::ROI::All(), OIIO::TypeDesc::FLOAT,
+                           median.data()))
+    {
+        return false;
+    }
+
+    const float ratio = std::max(1.0f, threshold);
+    for (size_t p = 0; p < pixelCount; ++p)
+    {
+        const size_t index = p * 3;
+        const float* original = &frame[index];
+        const float* filtered = &median[index];
+        const float originalLum = 0.2126f * original[0] + 0.7152f * original[1] +
+                                  0.0722f * original[2];
+        const float medianLum = 0.2126f * filtered[0] + 0.7152f * filtered[1] +
+                                0.0722f * filtered[2];
+        if (!std::isfinite(originalLum) || !std::isfinite(medianLum))
+        {
+            continue;
+        }
+
+        const float limit = std::max(TESTRENDER_DENOISE_MIN_LUMINANCE,
+                                     ratio * medianLum);
+        if (originalLum <= limit)
+        {
+            continue;
+        }
+
+        // Ease from no replacement at the threshold to a full median at
+        // twice the threshold.
+        const float t = std::clamp((originalLum - limit) / limit, 0.0f, 1.0f);
+        const float blend = t * t * (3.0f - 2.0f * t);
+        for (size_t channel = 0; channel < 3; ++channel)
+        {
+            frame[index + channel] = original[channel] +
+                                     (filtered[channel] - original[channel]) * blend;
+        }
+    }
+
+    return true;
 }
 
 // Locate stdosl.h at run time so installed and bundled copies do not depend on
@@ -182,7 +270,9 @@ RenderCapabilities OslTestRenderPipeline::getCapabilities() const
                     { "albedo", "Albedo" },
                     { "normal", "Normal" },
                     { "uv", "UV" } };
-    caps.denoising = false;
+    caps.denoising = true;
+    caps.maxDenoisePasses = TESTRENDER_MAX_DENOISE_PASSES;
+    caps.denoiseThreshold = true;
     caps.sampling = true;
     caps.lightIntensity = true;
     caps.uniformUpdates = false;
@@ -836,13 +926,27 @@ void OslTestRenderPipeline::workerLoop()
                 int frameHeight = 0;
                 if (session->copyFrame(frame, frameWidth, frameHeight))
                 {
+                    const int samplesDone = session->samplesDone();
+                    if (settings.denoise && settings.renderPass == "combined" &&
+                        samplesDone >= settings.denoiseStartSample)
+                    {
+                        const int passes = std::clamp(settings.denoisePasses, 1,
+                                                      TESTRENDER_MAX_DENOISE_PASSES);
+                        denoiseFrame(frame, frameWidth, frameHeight, passes,
+                                     settings.denoiseThreshold);
+                    }
+
                     std::lock_guard<std::mutex> lock(_frameMutex);
                     _frame = std::move(frame);
                     _frameWidth = frameWidth;
                     _frameHeight = frameHeight;
                     ++_frameVersion;
+                    _samplesDone = samplesDone;
                 }
-                _samplesDone = session->samplesDone();
+                else
+                {
+                    _samplesDone = session->samplesDone();
+                }
                 _busy = false;
             }
             else

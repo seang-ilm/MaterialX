@@ -156,6 +156,13 @@ class RenderView
     /// Set the number of samples to render before denoising begins.
     void setDenoiseStartSample(int samples);
 
+    /// Set the number of median-filter denoising passes.
+    void setDenoisePasses(int passes);
+
+    /// Set the luminance ratio above which a pixel is treated as a denoise
+    /// outlier.
+    void setDenoiseThreshold(float threshold);
+
     /// Set the maximum number of samples rendered.
     void setMaxSamples(int samples);
 

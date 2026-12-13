@@ -30,6 +30,8 @@ struct RenderCapabilities
 {
     std::vector<RenderPassDesc> passes;
     bool denoising = false;
+    int maxDenoisePasses = 0;
+    bool denoiseThreshold = false;
     bool sampling = false;
     bool lightIntensity = false;
     bool uniformUpdates = false;
@@ -44,6 +46,8 @@ struct RenderSettings
     std::string renderPass = "combined";
     bool denoise = true;
     int denoiseStartSample = 16;
+    int denoisePasses = 2;
+    float denoiseThreshold = 1.5f;
     int maxSamples = 4096;
     float lightIntensity = 0.75f;
 };

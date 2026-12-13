@@ -12,6 +12,7 @@
 #include <imgui_node_editor_internal.h>
 #include <widgets.h>
 
+#include <algorithm>
 #include <cctype>
 #include <iostream>
 #include <unordered_set>
@@ -208,6 +209,22 @@ void Graph::setDenoiseStartSample(int samples)
     if (_renderView)
     {
         _renderView->setDenoiseStartSample(samples);
+    }
+}
+
+void Graph::setDenoisePasses(int passes)
+{
+    if (_renderView)
+    {
+        _renderView->setDenoisePasses(passes);
+    }
+}
+
+void Graph::setDenoiseThreshold(float threshold)
+{
+    if (_renderView)
+    {
+        _renderView->setDenoiseThreshold(threshold);
     }
 }
 
@@ -3338,6 +3355,21 @@ void Graph::graphButtons()
                 {
                     renderSettings.denoiseStartSample = std::max(0, renderSettings.denoiseStartSample);
                     setDenoiseStartSample(renderSettings.denoiseStartSample);
+                }
+                if (capabilities.maxDenoisePasses > 0 &&
+                    ImGui::InputInt("Passes", &renderSettings.denoisePasses))
+                {
+                    renderSettings.denoisePasses = std::clamp(renderSettings.denoisePasses, 1,
+                                                              capabilities.maxDenoisePasses);
+                    setDenoisePasses(renderSettings.denoisePasses);
+                }
+                if (capabilities.denoiseThreshold &&
+                    ImGui::InputFloat("Outlier Threshold",
+                                      &renderSettings.denoiseThreshold, 0.5f, 1.0f,
+                                      "%.1f"))
+                {
+                    renderSettings.denoiseThreshold = std::max(1.0f, renderSettings.denoiseThreshold);
+                    setDenoiseThreshold(renderSettings.denoiseThreshold);
                 }
                 ImGui::EndDisabled();
                 ImGui::EndMenu();

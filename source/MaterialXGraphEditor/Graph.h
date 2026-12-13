@@ -136,6 +136,8 @@ class Graph
     // Backends without a denoiser ignore these.
     void setDenoise(bool enabled);
     void setDenoiseStartSample(int samples);
+    void setDenoisePasses(int passes);
+    void setDenoiseThreshold(float threshold);
     void setMaxSamples(int samples);
 
     // Set a multiplier for the environment lighting intensity.
