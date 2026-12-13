@@ -142,8 +142,10 @@ Notes on this backend:
   completed sample pass is uploaded to the render view, so the image refines
   while the renderer continues in the background.
 - It does not currently support denoising.
-- It uses a single constant environment background or an HDRI environment map
-  for lighting.  The `Lighting` menu scales the environment intensity.
+- It uses a constant screen color as the visible background.  When an HDRI
+  environment map is available, it is used for scene lighting only and is not
+  shown behind the object.  The `Lighting` menu scales the environment
+  intensity and re-renders the scene lighting without changing the background.
 - `Combined`, `Albedo`, `Normal`, and `UV` display modes are available.
 - `Max Samples` is exposed in the `Sampling` menu.
 - The `testrender` backend links the OSL version selected by `OSL_DIR`, or the
@@ -151,6 +153,17 @@ Notes on this backend:
   Do not link it against a different OSL version than the one used by other
   backends in the same executable; OSL does not guarantee ABI compatibility
   across minor versions.
+
+### Renderer Backend Architecture
+
+The Graph Editor separates presentation from rendering:
+
+- `RenderView` owns the document, camera interaction, render settings, ImGui presentation, and frame capture lifecycle.
+- `RenderPipeline` is the renderer abstraction.  `GlslRenderPipeline` and `OslTestRenderPipeline` implement the backend-specific rendering, materials, framebuffers, and render sessions.
+- `GraphEditorOslGenerator` provides the MaterialX-to-OSL generation path used by the testrender backend; backend-specific source fixups stay in the pipeline.
+- `RenderCapabilities` and `RenderSettings` describe which controls a backend supports, so the Viewer menu is built from backend capabilities rather than backend-name checks.
+
+To add a renderer, implement a new `RenderPipeline`, register it in `RenderView::getAvailableBackends()` and `RenderView::createPipeline()`, and advertise its supported passes and controls through `getCapabilities()`.  Backend-specific headers should stay out of `RenderView` and other common UI code.
 
 ## Summary of Graph Editor Features
 

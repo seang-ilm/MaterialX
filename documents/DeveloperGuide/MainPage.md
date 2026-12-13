@@ -9,6 +9,7 @@ MaterialX is an open standard for representing rich material and look-developmen
 - Select the `MATERIALX_BUILD_PYTHON` option to build Python bindings.
 - Select the `MATERIALX_BUILD_VIEWER` option to build the [MaterialX Viewer](https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/DeveloperGuide/Viewer.md).
 - Select the `MATERIALX_BUILD_GRAPH_EDITOR` option to build the [MaterialX Graph Editor](https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/DeveloperGuide/GraphEditor.md). 
+- Select the `MATERIALX_BUILD_RENDER_OSL_TESTRENDER` option, alongside `MATERIALX_BUILD_GRAPH_EDITOR`, to add the OSL testrender CPU preview backend.  See the [Graph Editor](https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/DeveloperGuide/GraphEditor.md#osl-testrender-render-backend) documentation and the [Renderer Backend Architecture](https://github.com/AcademySoftwareFoundation/MaterialX/blob/main/documents/DeveloperGuide/GraphEditor.md#renderer-backend-architecture) notes.
 
 ## Supported Platforms
 
