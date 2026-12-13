@@ -36,6 +36,7 @@ project(MaterialX VERSION ${MATERIALX_LIBRARY_VERSION})
 option(MATERIALX_BUILD_PYTHON "Build the MaterialX Python package from C++ bindings. Requires Python 3.9 or greater." OFF)
 option(MATERIALX_BUILD_VIEWER "Build the MaterialX Viewer." OFF)
 option(MATERIALX_BUILD_GRAPH_EDITOR "Build the MaterialX Graph Editor." OFF)
+option(MATERIALX_BUILD_RENDER_OSL_TESTRENDER "Build the OSL testrender preview backend for the graph editor. Requires an OSL build with libtestrender (OSL_BUILD_TESTRENDER_LIB=ON)." OFF)
 option(MATERIALX_BUILD_DOCS "Create HTML documentation using Doxygen. Requires that Doxygen be installed." OFF)
 
 option(MATERIALX_BUILD_GEN_GLSL "Build the GLSL shader generator back-end." ON)
@@ -87,6 +88,7 @@ if (CMAKE_SYSTEM_NAME MATCHES "iOS" OR CMAKE_SYSTEM_NAME MATCHES "tvOS" OR CMAKE
     set(MATERIALX_BUILD_PYTHON OFF)
     set(MATERIALX_BUILD_VIEWER OFF)
     set(MATERIALX_BUILD_GRAPH_EDITOR OFF)
+    set(MATERIALX_BUILD_RENDER_OSL_TESTRENDER OFF)
     set(MATERIALX_BUILD_GEN_GLSL OFF)
     set(MATERIALX_BUILD_GEN_OSL OFF)
     set(MATERIALX_BUILD_GEN_MDL OFF)
@@ -105,6 +107,7 @@ if (MATERIALX_BUILD_APPLE_FRAMEWORK)
     set(MATERIALX_BUILD_PYTHON OFF)
     set(MATERIALX_BUILD_VIEWER OFF)
     set(MATERIALX_BUILD_GRAPH_EDITOR OFF)
+    set(MATERIALX_BUILD_RENDER_OSL_TESTRENDER OFF)
     set(MATERIALX_BUILD_TESTS OFF)
     set(MATERIALX_BUILD_SHARED_LIBS ON)
 endif()
@@ -254,6 +257,24 @@ if(MATERIALX_BUILD_PERFETTO_TRACING)
     endif()
     
     message(STATUS "Perfetto tracing support enabled")
+endif()
+
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    if(NOT MATERIALX_BUILD_GRAPH_EDITOR)
+        message(FATAL_ERROR "MATERIALX_BUILD_RENDER_OSL_TESTRENDER requires MATERIALX_BUILD_GRAPH_EDITOR.")
+    endif()
+    if(NOT MATERIALX_BUILD_GEN_OSL)
+        message(FATAL_ERROR "MATERIALX_BUILD_RENDER_OSL_TESTRENDER requires MATERIALX_BUILD_GEN_OSL.")
+    endif()
+    find_package(OSL CONFIG REQUIRED)
+    if(NOT TARGET OSL::libtestrender)
+        message(FATAL_ERROR "MATERIALX_BUILD_RENDER_OSL_TESTRENDER requires an OSL package that "
+            "exports OSL::libtestrender. Build and install OSL with "
+            "-DOSL_BUILD_TESTRENDER_LIB=ON.")
+    endif()
+    # liboslexec links pugixml; expose it so the link is reproducible alongside
+    # MaterialX's own vendored pugixml.
+    find_package(pugixml CONFIG REQUIRED)
 endif()
 
 if (MATERIALX_BUILD_USE_CCACHE)

@@ -23,6 +23,16 @@ set(materialx_source
     "${CMAKE_CURRENT_SOURCE_DIR}/UiNode.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/GlslRenderPipeline.cpp")
 
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    list(APPEND materialx_source
+        "${CMAKE_CURRENT_SOURCE_DIR}/GraphEditorOslGenerator.cpp")
+endif()
+
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    list(APPEND materialx_source
+        "${CMAKE_CURRENT_SOURCE_DIR}/OslTestRenderPipeline.cpp")
+endif()
+
 if (APPLE)
     list(APPEND materialx_source ${CMAKE_CURRENT_SOURCE_DIR}/FileDialog_Darwin.mm)
 endif ()
@@ -36,6 +46,16 @@ set(materialx_headers
     "${CMAKE_CURRENT_SOURCE_DIR}/RenderTypes.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/RenderView.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/UiNode.h")
+
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    list(APPEND materialx_headers
+        "${CMAKE_CURRENT_SOURCE_DIR}/GraphEditorOslGenerator.h")
+endif()
+
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    list(APPEND materialx_headers
+        "${CMAKE_CURRENT_SOURCE_DIR}/OslTestRenderPipeline.h")
+endif()
 
 file(GLOB imgui_source "${DEAR_IMGUI_PREFIX}/*.cpp")
 file(GLOB imgui_headers "${DEAR_IMGUI_PREFIX}/*.h*")
@@ -96,6 +116,25 @@ set(MATERIALX_LIBRARIES
     MaterialXGenGlsl
     MaterialXRenderGlsl)
 
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER)
+    list(APPEND MATERIALX_LIBRARIES MaterialXGenOsl OSL::libtestrender pugixml::pugixml)
+
+    get_filename_component(_materialx_osl_prefix "${OSL_INCLUDE_DIR}/.." ABSOLUTE)
+    set(_materialx_osl_stdosl "${_materialx_osl_prefix}/share/OSL/shaders/stdosl.h")
+    target_compile_definitions(MaterialXGraphEditor PRIVATE
+        MATERIALX_BUILD_RENDER_OSL_TESTRENDER
+        MATERIALX_OSL_STDOSL_PATH="${_materialx_osl_stdosl}")
+
+    # The installed executable still needs OSL and its configured dependencies.
+    # Record their locations so the install tree can run without an explicit
+    # LD_LIBRARY_PATH.  (A package script can copy these next to the binary.)
+    get_filename_component(_materialx_osl_rpath "${OSL_LIB_DIR}" ABSOLUTE)
+    get_filename_component(_materialx_oiio_rpath "${OpenImageIO_DIR}/../.." ABSOLUTE)
+    get_filename_component(_materialx_pugi_rpath "${pugixml_DIR}/../.." ABSOLUTE)
+    set_property(TARGET MaterialXGraphEditor APPEND PROPERTY INSTALL_RPATH
+        "${_materialx_osl_rpath};${_materialx_oiio_rpath};${_materialx_pugi_rpath}")
+endif()
+
 if(APPLE)
     find_library(CORE_FOUNDATION Foundation REQUIRED)
     list(APPEND MATERIALX_LIBRARIES ${CORE_FOUNDATION})
@@ -110,6 +149,20 @@ target_link_libraries(
 install(TARGETS MaterialXGraphEditor
     EXPORT MaterialX
     RUNTIME DESTINATION ${MATERIALX_INSTALL_BIN_PATH})
+
+if(MATERIALX_BUILD_RENDER_OSL_TESTRENDER AND MATERIALX_OSL_BUNDLE_RUNTIME)
+    # Install the OSL runtime closure that was copied beside the build-tree
+    # executable so the install tree is relocatable as well.
+    install(CODE
+        "file(GLOB _materialx_osl_runtime_libs
+            \"$<TARGET_FILE_DIR:MaterialXGraphEditor>/*.so*\"
+            \"$<TARGET_FILE_DIR:MaterialXGraphEditor>/*.dylib*\"
+            \"$<TARGET_FILE_DIR:MaterialXGraphEditor>/*.dll\")
+         if(_materialx_osl_runtime_libs)
+            file(INSTALL \${_materialx_osl_runtime_libs}
+                DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${MATERIALX_INSTALL_BIN_PATH}\")
+         endif()")
+endif()
 
 if(MSVC)
     install(FILES $<TARGET_PDB_FILE:MaterialXGraphEditor>

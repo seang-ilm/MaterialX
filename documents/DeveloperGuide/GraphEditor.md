@@ -11,6 +11,43 @@ The MaterialX Graph Editor is an example application for visualizing, creating, 
 ## Building the MaterialX Graph Editor
 Select the `MATERIALX_BUILD_GRAPH_EDITOR` option in CMake to build the MaterialX Graph Editor.  Installation will copy the **MaterialXGraphEditor** executable to a `/bin` directory within the selected install folder.
 
+## OSL testrender Render Backend
+
+The Graph Editor can preview materials with the CPU path tracer from
+OpenShadingLanguage's `testrender` application.  This backend uses the
+MaterialX OSL shader generator, compiles the generated shader in-process with
+`liboslcomp`, and renders it with the reusable `libtestrender` core.
+
+Enable it with:
+
+```
+cmake -S . -B build \
+  -DMATERIALX_BUILD_GRAPH_EDITOR=ON \
+  -DMATERIALX_BUILD_RENDER_OSL_TESTRENDER=ON \
+  -DOSL_DIR=/path/to/OSL/lib/cmake/OSL
+cmake --build build --config Release
+```
+
+The OSL installation must be built with `-DOSL_BUILD_TESTRENDER_LIB=ON` so that
+it exports the `OSL::libtestrender` CMake target and installs
+`include/OSL/testrender.h`.  If OSL's dependencies are not in the default
+search path, also pass `-DOpenImageIO_DIR=...` and `-Dpugixml_DIR=...`.
+
+Notes on this backend:
+
+- It is a CPU path tracer and uses per-sample progressive rendering.  Each
+  completed sample pass is uploaded to the render view, so the image refines
+  while the renderer continues in the background.
+- It does not currently support denoising.
+- It uses a single constant environment background or an HDRI environment map
+  for lighting.  The `Lighting` menu scales the environment intensity.
+- `Combined`, `Albedo`, `Normal`, and `UV` display modes are available.
+- `Max Samples` is exposed in the `Sampling` menu.
+- The `testrender` backend links the OSL version selected by `OSL_DIR`.
+  Do not link it against a different OSL version than the one used by other
+  backends in the same executable; OSL does not guarantee ABI compatibility
+  across minor versions.
+
 ## Summary of Graph Editor Features
 
 1. **`Load Material`**: Load a material document in the MTLX format.
