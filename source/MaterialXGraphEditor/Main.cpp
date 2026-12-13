@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <limits>
+#include <chrono>
 
 namespace
 {
@@ -34,6 +35,12 @@ const std::string options =
     "    --font [FILENAME]              Specify the name of the custom font file to use.  If not specified the default font will be used.\n"
     "    --fontSize [SIZE]              Specify font size to use for the custom font.  If not specified a default of 18 will be used.\n"
     "    --captureFilename [FILENAME]   Specify the filename to which the first rendered frame should be written\n"
+    "    --renderBackend [NAME]         Specify the initial render backend (e.g. GLSL)\n"
+    "    --renderPass [NAME]            Specify the render pass to display (e.g. combined, albedo)\n"
+    "    --denoise [true|false]         Enable the CPU denoiser (default true)\n"
+    "    --denoiseStartSample [N]       Number of samples to render before denoising begins (default 16)\n"
+    "    --samples [N]                  Maximum number of samples to render (default 4096)\n"
+    "    --lightIntensity [FACTOR]      Environment lighting intensity multiplier (default 0.75)\n"
     "    --previewWidth [WIDTH]         Specify the width for image previews\n"
     "    --pinsOnBorder [true|false]    Specify whether node pins should be drawn on the border of nodes (true) or inside the node (false).  Default is true.\n"
     "    --pinShape [circle|flow]       Specify the shape of node pins (circle, flow).  Default is circle.\n"
@@ -77,6 +84,12 @@ int main(int argc, char* const argv[])
     int fontSize = 18;
     float previewWidth = 256.0f;
     std::string captureFilename;
+    std::string renderBackend;
+    std::string renderPass;
+    bool denoise = true;
+    int denoiseStartSample = 16;
+    int maxSamples = 4096;
+    float lightIntensity = 0.75f;
     bool pinsOnBorder = true;
     std::string pinShape = "circle";
 
@@ -128,6 +141,30 @@ int main(int argc, char* const argv[])
         else if (token == "--captureFilename")
         {
             parseToken(nextToken, "string", captureFilename);
+        }
+        else if (token == "--renderBackend")
+        {
+            parseToken(nextToken, "string", renderBackend);
+        }
+        else if (token == "--renderPass")
+        {
+            parseToken(nextToken, "string", renderPass);
+        }
+        else if (token == "--denoise")
+        {
+            parseToken(nextToken, "boolean", denoise);
+        }
+        else if (token == "--denoiseStartSample")
+        {
+            parseToken(nextToken, "integer", denoiseStartSample);
+        }
+        else if (token == "--samples")
+        {
+            parseToken(nextToken, "integer", maxSamples);
+        }
+        else if (token == "--lightIntensity")
+        {
+            parseToken(nextToken, "float", lightIntensity);
         }
         else if (token == "--pinsOnBorder")
         {
@@ -220,19 +257,33 @@ int main(int argc, char* const argv[])
     ImFont* customFont = nullptr;
     if (!fontFilename.empty())
     {
-        customFont = io.Fonts->AddFontFromFileTTF(fontFilename.c_str(), scaledFontSize);
+        mx::FilePath customFontPath(fontFilename);
+        if (!customFontPath.isAbsolute())
+        {
+            customFontPath = searchPath.find(customFontPath);
+        }
+        if (customFontPath.exists())
+        {
+            customFont = io.Fonts->AddFontFromFileTTF(customFontPath.asString().c_str(), scaledFontSize);
+        }
+        else
+        {
+            std::cerr << "Could not load font file: " << fontFilename << std::endl;
+        }
     }
     if (!customFont)
     {
         const mx::FilePath defaultFontFile("resources/Fonts/Roboto-Regular.ttf");
         mx::FilePath resolvedFontPath = searchPath.find(defaultFontFile);
-        if (!resolvedFontPath.isEmpty())
+        if (!resolvedFontPath.isEmpty() && resolvedFontPath.exists())
         {
             customFont = io.Fonts->AddFontFromFileTTF(resolvedFontPath.asString().c_str(), scaledFontSize);
         }
     }
     if (!customFont)
     {
+        std::cerr << "Using ImGui's built-in font; resources/Fonts/Roboto-Regular.ttf was not found."
+                  << std::endl;
         io.Fonts->AddFontDefault();
     }
 
@@ -253,8 +304,22 @@ int main(int argc, char* const argv[])
                              previewWidth,
                              pinsOnBorder,
                              pinShape);
+    if (!renderBackend.empty())
+    {
+        graph->setRenderBackend(renderBackend);
+    }
+    if (!renderPass.empty())
+    {
+        graph->setRenderPass(renderPass);
+    }
+    graph->setDenoise(denoise);
+    graph->setDenoiseStartSample(denoiseStartSample);
+    graph->setMaxSamples(maxSamples);
+    graph->setLightIntensity(lightIntensity);
     if (!captureFilename.empty())
     {
+        // Keep the render view at the requested resolution while capturing.
+        graph->setFixedSizeRendering(true);
         graph->getRenderer()->requestFrameCapture(captureFilename);
         graph->getRenderer()->requestExit();
     }
@@ -281,6 +346,9 @@ int main(int argc, char* const argv[])
     editorStyle.LinkStrength  = 125.0f;
 
     // Main loop
+    const double captureStart = std::chrono::duration<double>(
+                                    std::chrono::steady_clock::now().time_since_epoch())
+                                    .count();
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
@@ -295,7 +363,19 @@ int main(int argc, char* const argv[])
         renderer->drawContents();
         if (!captureFilename.empty())
         {
-            break;
+            // Some render backends render asynchronously, so wait until a frame is
+            // available and the capture has actually been written. Denoising may
+            // need to reach its start sample first, so allow a generous timeout.
+            const double now = std::chrono::duration<double>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
+            const bool captureComplete = renderer->isFrameCaptureComplete();
+            if ((renderer->getRenderTextureId() != 0 && captureComplete &&
+                 now - captureStart > 2.5) ||
+                now - captureStart > 120.0)
+            {
+                break;
+            }
         }
 
         double xpos = 0.0;
@@ -308,6 +388,10 @@ int main(int argc, char* const argv[])
     }
 
     // Cleanup
+    // Destroy the graph (and its render pipelines / render threads) while the
+    // OpenGL context is still current, then tear down ImGui and GLFW.
+    delete graph;
+    graph = nullptr;
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

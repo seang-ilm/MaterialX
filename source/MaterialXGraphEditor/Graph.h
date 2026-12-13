@@ -11,7 +11,11 @@
 #include <MaterialXGraphEditor/RenderView.h>
 #include <MaterialXGraphEditor/UiNode.h>
 
+#include <MaterialXRender/Util.h>
+
 #include <imgui_node_editor.h>
+
+#include <map>
 
 namespace ed = ax::NodeEditor;
 namespace mx = MaterialX;
@@ -118,7 +122,31 @@ class Graph
 
     RenderViewPtr getRenderer()
     {
-        return _renderer;
+        return _renderView;
+    }
+
+    // Set the active render backend, creating or reusing its pipeline as needed.
+    void setRenderBackend(const std::string& backendName);
+
+    // Set the render pass displayed by the active backend (e.g. "combined",
+    // "albedo"). Backends that do not support passes ignore this.
+    void setRenderPass(const std::string& passName);
+
+    // Configure denoising and sampling on the active backend.
+    // Backends without a denoiser ignore these.
+    void setDenoise(bool enabled);
+    void setDenoiseStartSample(int samples);
+    void setMaxSamples(int samples);
+
+    // Set a multiplier for the environment lighting intensity.
+    void setLightIntensity(float intensity);
+
+    // Keep the render view size fixed at the values given on the command line
+    // instead of resizing it to the render pane every frame. Used when
+    // capturing frames headlessly so captures honor the requested resolution.
+    void setFixedSizeRendering(bool enabled)
+    {
+        _fixedSizeRendering = enabled;
     }
 
   private:
@@ -295,6 +323,13 @@ class Graph
     void saveGraphToFile();
     void loadGeometry();
 
+    // Create the render view or activate the requested backend.
+    void createRenderView(const std::string& backendName);
+
+    // Propagate the current document to every cached pipeline, so inactive
+    // backends do not render a stale document when they are reactivated.
+    void setDocumentForRenderPipelines();
+
     // Initialize the graph state from the current document.
     void initializeGraph();
 
@@ -335,12 +370,19 @@ class Graph
     mx::StringVec _mtlxFilter;
     mx::StringVec _imageFilter;
 
-    RenderViewPtr _renderer;
+    RenderViewPtr _renderView;
 
     // document and initializing information
     mx::FilePath _materialFilename;
     mx::DocumentPtr _graphDoc;
     mx::StringSet _xincludeFiles;
+
+    // render view initialization information
+    mx::FilePath _meshFilename;
+    mx::FilePath _envRadianceFilename;
+    int _viewWidth = 0;
+    int _viewHeight = 0;
+    bool _fixedSizeRendering = false;
 
     mx::FileSearchPath _searchPath;
     mx::FilePathVec _libraryFolders;

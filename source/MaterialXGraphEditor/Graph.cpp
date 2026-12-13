@@ -108,15 +108,6 @@ std::string getUserNodeDefName(const std::string& val)
     return result;
 }
 
-static void EnableSRGBCallback(const ImDrawList*, const ImDrawCmd*)
-{
-    glEnable(GL_FRAMEBUFFER_SRGB);
-}
-static void DisableSRGBCallback(const ImDrawList*, const ImDrawCmd*)
-{
-    glDisable(GL_FRAMEBUFFER_SRGB);
-}
-
 static float getUiScaleFromFont()
 {
     const float fontSize = ImGui::GetFontSize();
@@ -177,20 +168,100 @@ Graph::Graph(const std::string& materialFilename,
     createNodeUIList(_stdLib);
     initializeGraph();
 
-    // Create a renderer using the initial startup document.
-    mx::FilePath captureFilename = "resources/Materials/Examples/example.png";
-    std::string envRadianceFilename = "resources/Lights/san_giuseppe_bridge_split.hdr";
-    _renderer = std::make_shared<RenderView>(_graphDoc, _stdLib, meshFilename, envRadianceFilename,
-                                             _searchPath, viewWidth, viewHeight);
-    _renderer->initialize();
-    for (const std::string& ext : _renderer->getImageHandler()->supportedExtensions())
+    // Store the render view initialization information.
+    _meshFilename = meshFilename;
+    _envRadianceFilename = "resources/Lights/san_giuseppe_bridge_split.hdr";
+    _viewWidth = viewWidth;
+    _viewHeight = viewHeight;
+
+    // Create the initial render view.
+    createRenderView("GLSL");
+}
+
+void Graph::setRenderBackend(const std::string& backendName)
+{
+    if (_renderView && backendName == _renderView->getBackendName())
     {
-        _imageFilter.emplace_back("." + ext);
+        return;
     }
-    _renderer->updateMaterials(nullptr);
-    for (const std::string& incl : _renderer->getXincludeFiles())
+    createRenderView(backendName);
+}
+
+void Graph::setRenderPass(const std::string& passName)
+{
+    if (_renderView)
+    {
+        _renderView->setRenderPass(passName);
+    }
+}
+
+void Graph::setDenoise(bool enabled)
+{
+    if (_renderView)
+    {
+        _renderView->setDenoise(enabled);
+    }
+}
+
+void Graph::setDenoiseStartSample(int samples)
+{
+    if (_renderView)
+    {
+        _renderView->setDenoiseStartSample(samples);
+    }
+}
+
+void Graph::setMaxSamples(int samples)
+{
+    if (_renderView)
+    {
+        _renderView->setMaxSamples(samples);
+    }
+}
+
+void Graph::setLightIntensity(float intensity)
+{
+    if (_renderView)
+    {
+        _renderView->setLightIntensity(intensity);
+    }
+}
+
+void Graph::createRenderView(const std::string& backendName)
+{
+    if (!_renderView)
+    {
+        _renderView = std::make_shared<RenderView>(_graphDoc, _stdLib, _meshFilename.asString(),
+                                                 _envRadianceFilename.asString(), _searchPath,
+                                                 _viewWidth, _viewHeight);
+    }
+
+    _renderView->setRenderBackend(backendName);
+
+    // Refresh the materials for the newly active backend.
+    updateMaterials();
+
+    mx::ImageHandlerPtr imageHandler = _renderView->getImageHandler();
+    if (imageHandler)
+    {
+        _imageFilter.clear();
+        for (const std::string& ext : imageHandler->supportedExtensions())
+        {
+            _imageFilter.emplace_back("." + ext);
+        }
+    }
+
+    for (const std::string& incl : _renderView->getXincludeFiles())
     {
         _xincludeFiles.insert(incl);
+    }
+}
+
+void Graph::setDocumentForRenderPipelines()
+{
+    if (_renderView)
+    {
+        _renderView->setDocument(_graphDoc);
     }
 }
 
@@ -623,7 +694,7 @@ void Graph::setRenderMaterial(UiNodePtr node)
         {
             _currRenderNode = node;
             _frameCount = ImGui::GetFrameCount();
-            _renderer->setMaterialCompilation(true);
+            _renderView->setMaterialCompilation(true);
         }
     }
 
@@ -647,7 +718,7 @@ void Graph::setRenderMaterial(UiNodePtr node)
                 {
                     _currRenderNode = node;
                     _frameCount = ImGui::GetFrameCount();
-                    _renderer->setMaterialCompilation(true);
+                    _renderView->setMaterialCompilation(true);
                 }
                 return;
             }
@@ -753,7 +824,7 @@ void Graph::setRenderMaterial(UiNodePtr node)
                     {
                         _currRenderNode = uiNode;
                         _frameCount = ImGui::GetFrameCount();
-                        _renderer->setMaterialCompilation(true);
+                        _renderView->setMaterialCompilation(true);
                     }
                     break;
                 }
@@ -763,7 +834,7 @@ void Graph::setRenderMaterial(UiNodePtr node)
         {
             _currRenderNode = nullptr;
             _frameCount = ImGui::GetFrameCount();
-            _renderer->setMaterialCompilation(true);
+            _renderView->setMaterialCompilation(true);
         }
     }
 }
@@ -785,7 +856,7 @@ void Graph::updateMaterials(mx::InputPtr input /* = nullptr */, mx::ValuePtr val
 
     if (renderablePath.empty())
     {
-        _renderer->updateMaterials(nullptr);
+        _renderView->updateMaterials(nullptr);
     }
     else
     {
@@ -793,7 +864,7 @@ void Graph::updateMaterials(mx::InputPtr input /* = nullptr */, mx::ValuePtr val
         {
             const mx::ElementPtr elem = _graphDoc->getDescendant(renderablePath);
             mx::TypedElementPtr typedElem = elem ? elem->asA<mx::TypedElement>() : nullptr;
-            _renderer->updateMaterials(typedElem);
+            _renderView->updateMaterials(typedElem);
         }
         else
         {
@@ -802,7 +873,7 @@ void Graph::updateMaterials(mx::InputPtr input /* = nullptr */, mx::ValuePtr val
             // Note that if there is a topogical change due to
             // this value change or a transparency change, then
             // this is not currently caught here.
-            _renderer->getMaterials()[0]->modifyUniform(name, value);
+            _renderView->modifyUniform(name, value);
         }
     }
 }
@@ -1036,7 +1107,7 @@ void Graph::showPropertyEditorValue(UiNodePtr node, mx::InputPtr input, const mx
                 // Show image preview if file exists and is an image
                 if (!temp.empty())
                 {
-                    mx::ImageHandlerPtr imageHandler = _renderer ? _renderer->getImageHandler() : nullptr;
+                    mx::ImageHandlerPtr imageHandler = _renderView ? _renderView->getImageHandler() : nullptr;
                     if (imageHandler)
                     {
                         unsigned int textureId = 0;
@@ -2577,9 +2648,6 @@ bool Graph::checkCanAddLink(ed::PinId startPinId, ed::PinId endPinId)
     UiNodePtr uiDownNode = _state.nodes[downNode];
     UiNodePtr uiUpNode = _state.nodes[upNode];
 
-    // Make sure there is an implementation for node
-    const mx::ShaderGenerator& shadergen = _renderer->getGenContext().getShaderGenerator();
-
     // Prevent direct connecting from input to output
     if (uiDownNode->getInput() && uiUpNode->getOutput())
     {
@@ -2595,8 +2663,7 @@ bool Graph::checkCanAddLink(ed::PinId startPinId, ed::PinId endPinId)
     }
     else if (uiUpNode->getNode())
     {
-        mx::ShaderNodeImplPtr impl = shadergen.getImplementation(*_state.nodes[upNode]->getNode()->getNodeDef(), _renderer->getGenContext());
-        if (!impl)
+        if (!_renderView->isNodeDefSupported(_state.nodes[upNode]->getNode()->getNodeDef()))
         {
             showLabel("Invalid Connection: Node does not have an implementation", ImColor(50, 50, 50, 255));
             return false;
@@ -2650,7 +2717,7 @@ void Graph::addLink(ed::PinId startPinId, ed::PinId endPinId)
     // Since we accepted new link, lets add one to our list of links.
     _state.links.push_back(Link(_state.nextUiId++, start_attr, end_attr));
     _frameCount = ImGui::GetFrameCount();
-    _renderer->setMaterialCompilation(true);
+    _renderView->setMaterialCompilation(true);
 
     inputPin->addConnection(outputPin);
     outputPin->addConnection(inputPin);
@@ -2909,7 +2976,7 @@ void Graph::deleteLinkInfo(int startAttr, int endAttr)
 
 void Graph::deleteLink(ed::LinkId deletedLinkId)
 {
-    _renderer->setMaterialCompilation(true);
+    _renderView->setMaterialCompilation(true);
     _frameCount = ImGui::GetFrameCount();
     int link_id = int(deletedLinkId.Get());
 
@@ -3093,8 +3160,8 @@ void Graph::clearGraph()
     _prevUiNode = nullptr;
     _currRenderNode = nullptr;
 
-    _renderer->setDocument(_graphDoc);
-    _renderer->updateMaterials(nullptr);
+    setDocumentForRenderPipelines();
+    _renderView->updateMaterials(nullptr);
 }
 
 void Graph::initializeGraph()
@@ -3134,8 +3201,8 @@ void Graph::loadGraphFromFile(bool prompt)
     {
         _graphDoc = loadDocument(_materialFilename);
         initializeGraph();
-        _renderer->setDocument(_graphDoc);
-        _renderer->updateMaterials(nullptr);
+        setDocumentForRenderPipelines();
+        _renderView->updateMaterials(nullptr);
     }
 }
 
@@ -3213,6 +3280,71 @@ void Graph::graphButtons()
             if (ImGui::MenuItem("Load Geometry"))
             {
                 loadGeometry();
+            }
+            ImGui::Separator();
+            if (ImGui::BeginMenu("Render Backend"))
+            {
+                const std::string activeBackend = _renderView ? _renderView->getBackendName() : mx::EMPTY_STRING;
+                for (const std::string& backend : RenderView::getAvailableBackends())
+                {
+                    if (ImGui::MenuItem(backend.c_str(), nullptr, backend == activeBackend))
+                    {
+                        setRenderBackend(backend);
+                    }
+                }
+                ImGui::EndMenu();
+            }
+
+            const RenderCapabilities capabilities = _renderView ? _renderView->getCapabilities() : RenderCapabilities();
+            RenderSettings renderSettings = _renderView ? _renderView->getSettings() : RenderSettings();
+
+            if (ImGui::BeginMenu("Render Pass"))
+            {
+                ImGui::BeginDisabled(capabilities.passes.empty());
+                if (capabilities.passes.empty())
+                {
+                    ImGui::MenuItem("Not supported", nullptr, false, false);
+                }
+                for (const RenderPassDesc& pass : capabilities.passes)
+                {
+                    const bool selected = renderSettings.renderPass == pass.id;
+                    if (ImGui::MenuItem(pass.label.c_str(), nullptr, selected))
+                    {
+                        setRenderPass(pass.id);
+                    }
+                }
+                ImGui::EndDisabled();
+                ImGui::EndMenu();
+            }
+            if (ImGui::BeginMenu("Denoising"))
+            {
+                ImGui::BeginDisabled(!capabilities.denoising);
+                if (ImGui::Checkbox("Enable Denoiser", &renderSettings.denoise))
+                {
+                    setDenoise(renderSettings.denoise);
+                }
+                if (ImGui::InputInt("Start Sample", &renderSettings.denoiseStartSample))
+                {
+                    renderSettings.denoiseStartSample = std::max(0, renderSettings.denoiseStartSample);
+                    setDenoiseStartSample(renderSettings.denoiseStartSample);
+                }
+                if (ImGui::InputInt("Max Samples", &renderSettings.maxSamples))
+                {
+                    renderSettings.maxSamples = std::max(1, renderSettings.maxSamples);
+                    setMaxSamples(renderSettings.maxSamples);
+                }
+                ImGui::EndDisabled();
+                ImGui::EndMenu();
+            }
+            if (ImGui::BeginMenu("Lighting"))
+            {
+                ImGui::BeginDisabled(!capabilities.lightIntensity);
+                if (ImGui::SliderFloat("Intensity", &renderSettings.lightIntensity, 0.0f, 3.0f, "%.2f"))
+                {
+                    setLightIntensity(renderSettings.lightIntensity);
+                }
+                ImGui::EndDisabled();
+                ImGui::EndMenu();
             }
             ImGui::EndMenu();
         }
@@ -3297,7 +3429,7 @@ void Graph::graphButtons()
     // Create two windows using splitter
     float paneWidth = (leftPaneWidth - 2.0f);
 
-    float aspectRatio = _renderer->getPixelRatio();
+    float aspectRatio = _renderView->getPixelRatio();
     ImVec2 screenSize = ImVec2(paneWidth, paneWidth / aspectRatio);
 
     ImVec2 mousePos = ImGui::GetMousePos();
@@ -3325,23 +3457,25 @@ void Graph::graphButtons()
     cursorInRenderView &= hasScrollbar ? mousePos.y < (tempWindowPos.y + screenSize.y - ImGui::GetScrollY()) : true;
 
     // RenderView window
-    ImVec2 wsize = ImVec2((float) _renderer->getViewWidth(), (float) _renderer->getViewHeight());
-    _renderer->setViewWidth((int) screenSize[0]);
-    _renderer->setViewHeight((int) screenSize[1]);
+    ImVec2 wsize = ImVec2((float) _renderView->getViewWidth(), (float) _renderView->getViewHeight());
+    if (!_fixedSizeRendering)
+    {
+        _renderView->setViewWidth((int) screenSize[0]);
+        _renderView->setViewHeight((int) screenSize[1]);
+    }
 
-    if (_renderer)
+    if (_renderView)
     {
         // Enable sRGB conversion for framebuffer ONLY when drawing material preview
-        ImGui::GetWindowDrawList()->AddCallback(EnableSRGBCallback, nullptr);
+        _renderView->beginFrameDisplay();
 
-        _renderer->getViewCamera()->setViewportSize(mx::Vector2(screenSize[0], screenSize[1]));
-        GLuint64 my_image_texture = _renderer->_textureID;
-        mx::Vector2 vec = _renderer->getViewCamera()->getViewportSize();
+        _renderView->getViewCamera()->setViewportSize(mx::Vector2(screenSize[0], screenSize[1]));
+        GLuint64 my_image_texture = _renderView->getRenderTextureId();
 
         ImGui::Image((ImTextureID) my_image_texture, screenSize, ImVec2(0, 1), ImVec2(1, 0));
 
         // Disable sRGB conversion for all other imgui ui components.
-        ImGui::GetWindowDrawList()->AddCallback(DisableSRGBCallback, nullptr);
+        _renderView->endFrameDisplay();
     }
 
     ImGui::Separator();
@@ -4221,16 +4355,16 @@ void Graph::readOnlyPopup()
 
 void Graph::shaderPopup()
 {
-    if (_renderer->getMaterialCompilation())
+    if (_renderView->getMaterialCompilation())
     {
-        ImGui::SetNextWindowPos(ImVec2((float) _renderer->getViewWidth() - 135, (float) _renderer->getViewHeight() + 5));
+        ImGui::SetNextWindowPos(ImVec2((float) _renderView->getViewWidth() - 135, (float) _renderView->getViewHeight() + 5));
         ImGui::SetNextWindowBgAlpha(80.f);
         ImGui::OpenPopup("Shaders");
     }
     if (ImGui::BeginPopup("Shaders"))
     {
         ImGui::Text("Compiling Shaders");
-        if (!_renderer->getMaterialCompilation())
+        if (!_renderView->getMaterialCompilation())
         {
             ImGui::CloseCurrentPopup();
         }
@@ -4247,43 +4381,43 @@ void Graph::handleRenderViewInputs()
     bool down = false;
     if (ImGui::IsMouseDragging(0) || ImGui::IsMouseDragging(1))
     {
-        _renderer->setMouseMotionEvent(mxMousePos);
+        _renderView->setMouseMotionEvent(mxMousePos);
     }
     if (ImGui::IsMouseClicked(0))
     {
         button = 0;
         down = true;
-        _renderer->setMouseButtonEvent(button, down, mxMousePos);
+        _renderView->setMouseButtonEvent(button, down, mxMousePos);
     }
     else if (ImGui::IsMouseClicked(1))
     {
         button = 1;
         down = true;
-        _renderer->setMouseButtonEvent(button, down, mxMousePos);
+        _renderView->setMouseButtonEvent(button, down, mxMousePos);
     }
     else if (ImGui::IsMouseReleased(0))
     {
         button = 0;
-        _renderer->setMouseButtonEvent(button, down, mxMousePos);
+        _renderView->setMouseButtonEvent(button, down, mxMousePos);
     }
     else if (ImGui::IsMouseReleased(1))
     {
         button = 1;
-        _renderer->setMouseButtonEvent(button, down, mxMousePos);
+        _renderView->setMouseButtonEvent(button, down, mxMousePos);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_KeypadAdd))
     {
-        _renderer->setKeyEvent(ImGuiKey_KeypadAdd);
+        _renderView->setKeyEvent(ImGuiKey_KeypadAdd);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract))
     {
-        _renderer->setKeyEvent(ImGuiKey_KeypadSubtract);
+        _renderView->setKeyEvent(ImGuiKey_KeypadSubtract);
     }
 
     // Scrolling not possible if open or save file dialog is open
     if (scrollAmt != 0 && !_fileDialogSave.isOpened() && !_fileDialog.isOpened() && !_fileDialogGeom.isOpened())
     {
-        _renderer->setScrollEvent(scrollAmt);
+        _renderView->setScrollEvent(scrollAmt);
     }
 }
 
@@ -4611,7 +4745,7 @@ void Graph::drawGraph(ImVec2 mousePos)
                 if (selectedNodes.size() > 0)
                 {
                     _frameCount = ImGui::GetFrameCount();
-                    _renderer->setMaterialCompilation(true);
+                    _renderView->setMaterialCompilation(true);
                     for (ed::NodeId id : selectedNodes)
                     {
 
@@ -4637,7 +4771,7 @@ void Graph::drawGraph(ImVec2 mousePos)
                 else if (selectedLinks.size() > 0)
                 {
                     _frameCount = ImGui::GetFrameCount();
-                    _renderer->setMaterialCompilation(true);
+                    _renderView->setMaterialCompilation(true);
                     for (ed::LinkId id : selectedLinks)
                     {
                         if (int(id.Get()) > 0 && !readOnly())
@@ -4806,7 +4940,7 @@ void Graph::drawGraph(ImVec2 mousePos)
     if (ImGui::GetFrameCount() == (_frameCount + 2))
     {
         updateMaterials();
-        _renderer->setMaterialCompilation(false);
+        _renderView->setMaterialCompilation(false);
     }
 
     ed::Suspend();
@@ -4953,8 +5087,8 @@ void Graph::drawGraph(ImVec2 mousePos)
         _fileDialog.clearSelected();
         _graphDoc = loadDocument(_materialFilename);
         initializeGraph();
-        _renderer->setDocument(_graphDoc);
-        _renderer->updateMaterials(nullptr);
+        setDocumentForRenderPipelines();
+        _renderView->updateMaterials(nullptr);
     }
 
     _fileDialogGeom.display();
@@ -4962,8 +5096,8 @@ void Graph::drawGraph(ImVec2 mousePos)
     {
         mx::FilePath fileName = _fileDialogGeom.getSelected();
         _fileDialogGeom.clearSelected();
-        _renderer->loadMesh(fileName);
-        _renderer->updateMaterials(nullptr);
+        _renderView->loadMesh(fileName);
+        _renderView->updateMaterials(nullptr);
     }
 
     _fileDialogImage.display();

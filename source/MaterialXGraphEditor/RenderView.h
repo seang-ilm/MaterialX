@@ -6,26 +6,23 @@
 #ifndef MATERIALX_RENDERVIEW_H
 #define MATERIALX_RENDERVIEW_H
 
-#include <MaterialXRenderGlsl/GLFramebuffer.h>
-#include <MaterialXRenderGlsl/GlslMaterial.h>
+#include <MaterialXGraphEditor/RenderPipeline.h>
+#include <MaterialXGraphEditor/RenderTypes.h>
 
-#include <MaterialXRender/GeometryHandler.h>
-#include <MaterialXRender/LightHandler.h>
-#include <MaterialXRender/Timer.h>
-
-namespace mx = MaterialX;
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
 class RenderView;
 using RenderViewPtr = std::shared_ptr<RenderView>;
 
-class DocumentModifiers
-{
-  public:
-    mx::StringMap remapElements;
-    mx::StringSet skipElements;
-    std::string filePrefixTerminator;
-};
-
+/// @class RenderView
+/// Backend-neutral view used by the graph editor.
+///
+/// The view owns the document, camera interaction, render settings and the
+/// presentation surface.  Rendering itself is delegated to a RenderPipeline,
+/// so adding a renderer does not require a new view subclass.
 class RenderView
 {
   public:
@@ -38,319 +35,203 @@ class RenderView
                int viewHeight);
     ~RenderView() = default;
 
-    // Initialize the viewer for rendering.
+    /// Return the names of all render backends available in this build.
+    static std::vector<std::string> getAvailableBackends();
+
+    /// Set the active render backend, creating or reusing its pipeline.
+    void setRenderBackend(const std::string& backendName);
+
+    /// Return the name of the active render backend.
+    std::string getBackendName() const;
+
+    /// Return the capabilities of the active backend.
+    RenderCapabilities getCapabilities() const;
+
+    /// Initialize the active backend.
     void initialize();
 
-    // Set the method for specular environment rendering.
-    void setSpecularEnvironmentMethod(mx::HwSpecularEnvironmentMethod method)
-    {
-        _genContext.getOptions().hwSpecularEnvironmentMethod = method;
-    }
+    /// Set the document to be rendered.
+    void setDocument(mx::DocumentPtr document);
 
-    // Set the number of environment samples.
-    void setEnvSampleCount(int count)
-    {
-        _lightHandler->setEnvSampleCount(count);
-    }
+    /// Update materials for the given element, or the default element if null.
+    void updateMaterials(mx::TypedElementPtr typedElem);
 
-    // Set the rotation of the lighting environment about the Y axis.
-    void setLightRotation(float rotation)
-    {
-        _lightRotation = rotation;
-    }
+    /// Load a mesh from the given filename.
+    void loadMesh(const mx::FilePath& filename);
 
-    // Enable or disable shadow maps.
-    void setShadowMapEnable(bool enable)
-    {
-        _genContext.getOptions().hwShadowMap = enable;
-    }
+    /// Render the current frame and update the display texture.
+    void drawContents();
 
-    // Set the modifiers to be applied to loaded documents.
-    void setDocumentModifiers(const DocumentModifiers& modifiers)
-    {
-        _modifiers = modifiers;
-    }
+    /// Return the OpenGL texture ID of the most recently rendered frame.
+    unsigned int getRenderTextureId() const;
 
-    std::vector<mx::MeshPartitionPtr> getGeometryList()
-    {
-        return _geometryList;
-    }
+    /// Called before the rendered frame is drawn by ImGui.
+    void beginFrameDisplay();
 
-    mx::FileSearchPath getMaterialSearchPath()
-    {
-        return _materialSearchPath;
-    }
+    /// Called after the rendered frame is drawn by ImGui.
+    void endFrameDisplay();
 
-    // Set the view width.
-    void setViewWidth(int width)
-    {
-        _viewWidth = width;
-    }
-
-    // Return the view width.
-    int getViewWidth() const
-    {
-        return _viewWidth;
-    }
-
-    // Set the view height.
-    void setViewHeight(int height)
-    {
-        _viewHeight = height;
-    }
-
-    // Return the view height.
-    int getViewHeight() const
-    {
-        return _viewHeight;
-    }
-
-    // Return the pixel ratio.
-    float getPixelRatio() const
-    {
-        return _pixelRatio;
-    }
-
-    // Return the active image handler.
-    mx::ImageHandlerPtr getImageHandler() const
-    {
-        return _imageHandler;
-    }
-
-    // Return the selected material.
-    mx::GlslMaterialPtr getSelectedMaterial() const
-    {
-        if (_selectedMaterial < _materials.size())
-        {
-            return _materials[_selectedMaterial];
-        }
-        return nullptr;
-    }
-
-    // Return the selected mesh partition.
-    mx::MeshPartitionPtr getSelectedGeometry() const
-    {
-        if (_selectedGeom < _geometryList.size())
-        {
-            return _geometryList[_selectedGeom];
-        }
-        return nullptr;
-    }
-
-    mx::GenContext& getGenContext()
-    {
-        return _genContext;
-    }
-
-    std::map<mx::MeshPartitionPtr, mx::GlslMaterialPtr> getMaterialAssignments()
-    {
-        return _materialAssignments;
-    }
-
-    std::vector<mx::GlslMaterialPtr> getMaterials()
-    {
-        return _materials;
-    }
-
+    /// Return the camera used to view the rendered scene.
     mx::CameraPtr getViewCamera()
     {
         return _viewCamera;
     }
 
-    const mx::StringSet& getXincludeFiles() const
+    /// Return the pixel ratio of the render view.
+    float getPixelRatio() const
     {
-        return _xincludeFiles;
+        return _pixelRatio;
     }
 
-    // Request a capture of the current frame, writing it to the given filename.
-    void requestFrameCapture(const mx::FilePath& filename)
+    /// Set the view width.
+    void setViewWidth(int width)
     {
-        _captureRequested = true;
-        _captureFilename = filename;
+        _viewWidth = width;
     }
 
-    // Request that the viewer be closed after the next frame is rendered.
-    void requestExit()
+    /// Return the view width.
+    int getViewWidth() const
     {
-        _exitRequested = true;
+        return _viewWidth;
     }
 
-    float getCameraZoom()
+    /// Set the view height.
+    void setViewHeight(int height)
     {
-        return _cameraZoom;
+        _viewHeight = height;
     }
 
-    void setCameraZoom(float amount)
+    /// Return the view height.
+    int getViewHeight() const
     {
-        _cameraZoom = amount;
+        return _viewHeight;
     }
 
-    bool getMaterialCompilation()
+    /// Pass a mouse button event to the render view.
+    void setMouseButtonEvent(int button, bool down, mx::Vector2 pos);
+
+    /// Pass a mouse motion event to the render view.
+    void setMouseMotionEvent(mx::Vector2 pos);
+
+    /// Pass a key event to the render view.
+    void setKeyEvent(int key);
+
+    /// Pass a scroll event to the render view.
+    void setScrollEvent(float scrollY);
+
+    /// Request a capture of the current frame, writing it to the given filename.
+    void requestFrameCapture(const mx::FilePath& filename);
+
+    /// Return true once a requested frame capture has been written, or if no
+    /// capture is pending.
+    bool isFrameCaptureComplete() const;
+
+    /// Request that the viewer be closed after the next frame is rendered.
+    void requestExit();
+
+    /// Return the active image handler.
+    mx::ImageHandlerPtr getImageHandler() const;
+
+    /// Return the set of files referenced by XInclude.
+    const mx::StringSet& getXincludeFiles() const;
+
+    /// Return true if the given node definition is supported by this view.
+    bool isNodeDefSupported(const mx::NodeDefPtr& nodeDef);
+
+    /// Update a uniform in the currently selected material.
+    void modifyUniform(const std::string& name, mx::ValuePtr value);
+
+    /// Set the render pass to display (e.g. "combined", "albedo").
+    void setRenderPass(const std::string& name);
+
+    /// Return the name of the render pass currently being displayed.
+    std::string getRenderPass() const
+    {
+        return _settings.renderPass;
+    }
+
+    /// Enable or disable a final denoising step.
+    void setDenoise(bool enabled);
+
+    /// Set the number of samples to render before denoising begins.
+    void setDenoiseStartSample(int samples);
+
+    /// Set the maximum number of samples rendered.
+    void setMaxSamples(int samples);
+
+    /// Set a multiplier for the environment lighting intensity.
+    void setLightIntensity(float intensity);
+
+    /// Return the current backend-neutral render settings.
+    const RenderSettings& getSettings() const
+    {
+        return _settings;
+    }
+
+    /// Notify the view that it has become the active backend.
+    void setActive(bool active);
+
+    /// Return true if a material compilation is in progress.
+    bool getMaterialCompilation() const
     {
         return _materialCompilation;
     }
 
+    /// Set whether a material compilation is in progress.
     void setMaterialCompilation(bool mat)
     {
         _materialCompilation = mat;
     }
 
-    void drawContents();
-    unsigned int _textureID;
-    void reloadShaders();
-
-    void setDocument(mx::DocumentPtr document);
-    void assignMaterial(mx::MeshPartitionPtr geometry, mx::GlslMaterialPtr material);
-    void updateMaterials(mx::TypedElementPtr typedElem);
-    void setMouseButtonEvent(int button, bool down, mx::Vector2 pos);
-    void setMouseMotionEvent(mx::Vector2 pos);
-    void setKeyEvent(int key);
-    void setScrollEvent(float scrollY);
-    void setMaterial(mx::TypedElementPtr elem);
-
-    void loadMesh(const mx::FilePath& filename);
-
+    /// Return the current frame index.
     unsigned int getFrame() const
     {
         return _frame;
     }
 
+    /// Set the current frame index.
     void setFrame(unsigned int frame)
     {
         _frame = frame;
-    }
-
-  private:
-    void initContext(mx::GenContext& context);
-    void loadEnvironmentLight();
-    void applyDirectLights(mx::DocumentPtr doc);
-
-    // Mark the given material as currently selected in the view.
-    void setSelectedMaterial(mx::GlslMaterialPtr material)
-    {
-        for (size_t i = 0; i < _materials.size(); i++)
+        if (_activePipeline)
         {
-            if (material == _materials[i])
-            {
-                _selectedMaterial = i;
-                break;
-            }
+            _activePipeline->setFrame(frame);
         }
     }
 
-    void initCamera();
-    void updateCameras();
-    void updateGeometrySelections();
-
-    mx::ImagePtr getShadowMap();
-
-    void renderFrame();
-    void renderScreenSpaceQuad(mx::GlslMaterialPtr material);
+  private:
+    RenderPipelinePtr createPipeline(const std::string& backendName);
+    void applySettings(RenderPipeline& pipeline);
+    void applyCamera(RenderPipeline& pipeline);
+    mx::Vector3 computeCameraEye() const;
+    mx::Vector3 computeCameraUp() const;
 
   private:
-    mx::FileSearchPath _materialSearchPath;
+    RenderPipelinePtr _activePipeline;
+    std::map<std::string, RenderPipelinePtr> _pipelines;
+    std::map<std::string, mx::DocumentPtr> _pipelineDocs;
+
+    mx::DocumentPtr _document;
+    mx::DocumentPtr _stdLib;
+    mx::FileSearchPath _searchPath;
     mx::FilePath _meshFilename;
     mx::FilePath _envRadianceFilename;
 
-    mx::FileSearchPath _searchPath;
-
-    mx::Vector3 _meshTranslation;
-    mx::Vector3 _meshRotation;
-    float _meshScale;
-
-    mx::Vector3 _cameraPosition;
-    mx::Vector3 _cameraTarget;
-    mx::Vector3 _cameraUp;
-    float _cameraViewAngle;
-    float _cameraNearDist;
-    float _cameraFarDist;
-    float _cameraZoom;
-
-    float _pixelRatio;
-    int _viewWidth;
-    int _viewHeight;
-    mx::GLFramebufferPtr _renderFrame;
-
-    mx::Vector3 _userTranslation;
-    mx::Vector3 _userTranslationStart;
-    bool _userTranslationActive;
-    mx::Vector2 _userTranslationPixel;
-
-    // Document management
-    mx::DocumentPtr _document;
-    mx::DocumentPtr _stdLib;
-    DocumentModifiers _modifiers;
-    mx::StringSet _xincludeFiles;
-
-    // Lighting information
-    mx::FilePath _lightRigFilename;
-    mx::DocumentPtr _lightRigDoc;
-    float _lightRotation;
-
-    // Shadow mapping
-    mx::GlslMaterialPtr _shadowMaterial;
-    mx::GlslMaterialPtr _shadowBlurMaterial;
-    mx::ImagePtr _shadowMap;
-    mx::ImagePtr _graphRender;
-    unsigned int _shadowSoftness;
-
-    // Geometry selections
-    std::vector<mx::MeshPartitionPtr> _geometryList;
-    size_t _selectedGeom;
-
-    // Material selections
-    std::vector<mx::GlslMaterialPtr> _materials;
-    mx::GlslMaterialPtr _wireMaterial;
-    size_t _selectedMaterial;
-
-    // Material assignments
-    std::map<mx::MeshPartitionPtr, mx::GlslMaterialPtr> _materialAssignments;
-
-    // Cameras
     mx::CameraPtr _viewCamera;
-    mx::CameraPtr _envCamera;
-    mx::CameraPtr _shadowCamera;
+    RenderCameraState _cameraState;
+    RenderSettings _settings;
 
-    // Resource handlers
-    mx::GeometryHandlerPtr _geometryHandler;
-    mx::ImageHandlerPtr _imageHandler;
-    mx::LightHandlerPtr _lightHandler;
+    int _viewWidth = 0;
+    int _viewHeight = 0;
+    float _pixelRatio = 1.0f;
+    bool _materialCompilation = false;
+    unsigned int _frame = 0;
+    bool _exitRequested = false;
 
-    // Supporting geometry.
-    mx::MeshPtr _quadMesh;
-
-    // Shader generator context
-    mx::GenContext _genContext;
-
-    // Unit registry
-    mx::UnitConverterRegistryPtr _unitRegistry;
-
-    // Mesh options
-    bool _splitByUdims;
-
-    // Material options
-    bool _materialCompilation;
-
-    // Unit options
-    mx::StringVec _distanceUnitOptions;
-    mx::LinearUnitConverterPtr _distanceUnitConverter;
-
-    // Render options
-    bool _renderTransparency;
-    bool _renderDoubleSided;
-
-    // Frame capture
-    bool _captureRequested;
-    mx::FilePath _captureFilename;
-    bool _exitRequested;
-
-    // Time and frame
-    mx::ScopedTimer _timer;
-    unsigned int _frame;
+    // Interactive camera state.
+    mx::Vector3 _userTranslationStart;
+    bool _userTranslationActive = false;
+    mx::Vector2 _userTranslationPixel;
 };
-
-extern const mx::Vector3 DEFAULT_CAMERA_POSITION;
-extern const float DEFAULT_CAMERA_VIEW_ANGLE;
-extern const float DEFAULT_CAMERA_ZOOM;
 
 #endif
