@@ -264,6 +264,14 @@ class ShaderRenderTester
     // Save an image
     virtual bool saveImage(const mx::FilePath&, mx::ConstImagePtr, bool) const { return false;  };
 
+    // Return the target name used for log and trace file names.  This allows a
+    // tester that reuses a shader generator to keep its artifacts separate
+    // from the generator's normal render test.
+    virtual std::string getTestTarget() const
+    {
+        return _shaderGenerator->getTarget();
+    }
+
     // Create a list of generation options based on unit test options
     // These options will override the original generation context options.
     void getGenerationOptions(const GenShaderUtil::TestSuiteOptions& testOptions,

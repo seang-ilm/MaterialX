@@ -64,6 +64,7 @@ When rendering tests are enabled through the `MATERIALX_TEST_RENDER` option, the
         - `MATERIALX_OSL_BINARY_TESTRENDER`: Path to the OSL test render binary (e.g. `testrender.exe`).
         - `MATERIALX_OSL_INCLUDE_PATH`: Path to the OSL shader include folder, which contains headers such as `stdosl.h`.
     - OSL versions 1.12.6 and later are supported.
+    - An OSL build that exports `OSL::libtestrender` is additionally required for the optional Graph Editor OSL render comparison target described below.
 - `MDL` :
     - Set the following build options to enable MDL support:
         - `MATERIALX_MDL_SDK_DIR`: Path to the MDL SDK directory (containing 'include', 'lib', etc.).
@@ -83,6 +84,29 @@ When rendering tests are enabled through the `MATERIALX_TEST_RENDER` option, the
 - A `tests_to_html` Python script is provided in the [`python/MaterialXTest`](../../python/MaterialXTest) folder, which can be run to generate an HTML file comparing the rendered results in each shading language.
 - Example render comparisons may be found in [commits to the MaterialX repository](https://github.com/AcademySoftwareFoundation/MaterialX/pull/1164), and we encourage developers to post their own results when making changes that have the potential to impact generated shaders.
 - Set `MATERIALX_TEST_REFERENCE_QUALITY=ON` to render the test suite at higher sample counts, reducing sampling noise so that small visual differences across shading languages can be accurately compared.  This is a build-time option and requires a more capable GPU and longer render times than the default.
+
+#### Graph Editor OSL Render Comparisons
+
+When the build enables `MATERIALX_BUILD_GRAPH_EDITOR` and
+`MATERIALX_BUILD_RENDER_OSL_TESTRENDER`, the `[rendergrapheditor]` test renders
+the same test suite documents through the Graph Editor's OSL generator and the
+in-process `libtestrender` session.  This requires an OSL build that exports
+`OSL::libtestrender`, such as an embedded OSL build configured with
+`OSL_BUILD_TESTRENDER_LIB=ON`.
+
+The test writes `<shaderName>_grapheditor.png` beside the existing language
+images.  Documents and elements that use closure features not supported by the
+current OSL closure implementations are skipped and recorded in
+`grapheditor_render_log.txt`.
+
+To include the Graph Editor column in the HTML comparison report:
+
+```
+python python/MaterialXTest/tests_to_html.py \
+  -i1 Materials -l1 glsl -l2 osl -l3 grapheditor -d \
+  --order-from resources/Materials/TestSuite/_options.mtlx \
+  -o MaterialX_RenderComparison.html
+```
 
 #### Benchmark Tests
 

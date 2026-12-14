@@ -73,7 +73,7 @@ bool ShaderRenderTester::validate(const mx::FilePath optionsFilePath)
     // Start instrumentation after options are loaded so that log file paths
     // are available. Profiling excludes option loading, but includes the
     // subsequent test-file collection, library loading, and generator setup.
-    const std::string& target = _shaderGenerator->getTarget();
+    const std::string target = getTestTarget();
 #ifdef MATERIALX_BUILD_PERFETTO_TRACING
     TestRunTracer tracer;
     tracer.start(target, runState.options);

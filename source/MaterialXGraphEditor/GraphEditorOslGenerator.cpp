@@ -131,7 +131,7 @@ GraphEditorOslGenerator::generate(mx::TypedElementPtr element)
         }
 
         _context->clearUserData();
-        const std::string shaderName = genElem->getNamePath();
+        const std::string shaderName = mx::createValidName(genElem->getNamePath());
         mx::ShaderPtr shader = _context->getShaderGenerator().generate(
             shaderName, genElem, *_context);
 
@@ -145,6 +145,12 @@ GraphEditorOslGenerator::generate(mx::TypedElementPtr element)
 
         Result result;
         result.outputName = outputs[0]->getVariable();
+        const mx::TypeSyntax& typeSyntax = _context->getShaderGenerator()
+                                               .getSyntax()
+                                               .getTypeSyntax(outputs[0]->getType());
+        result.outputType = typeSyntax.getTypeAlias().empty()
+                                ? typeSyntax.getName()
+                                : typeSyntax.getTypeAlias();
         result.source = shader->getSourceCode(mx::Stage::PIXEL);
         return result;
     }

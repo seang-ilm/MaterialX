@@ -29,6 +29,7 @@ class GraphEditorOslGenerator
     {
         std::string source;
         std::string outputName;
+        std::string outputType;
 
         explicit operator bool() const
         {
