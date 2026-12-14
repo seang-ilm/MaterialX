@@ -236,6 +236,14 @@ void Graph::setMaxSamples(int samples)
     }
 }
 
+void Graph::setCaptureSamples(int samples)
+{
+    if (_renderView)
+    {
+        _renderView->setCaptureSamples(samples);
+    }
+}
+
 void Graph::setLightIntensity(float intensity)
 {
     if (_renderView)

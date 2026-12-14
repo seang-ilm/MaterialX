@@ -139,6 +139,7 @@ class Graph
     void setDenoisePasses(int passes);
     void setDenoiseThreshold(float threshold);
     void setMaxSamples(int samples);
+    void setCaptureSamples(int samples);
 
     // Set a multiplier for the environment lighting intensity.
     void setLightIntensity(float intensity);

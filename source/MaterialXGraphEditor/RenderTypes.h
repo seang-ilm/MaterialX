@@ -49,6 +49,7 @@ struct RenderSettings
     int denoisePasses = 2;
     float denoiseThreshold = 1.5f;
     int maxSamples = 4096;
+    int captureSamples = 16;
     float lightIntensity = 0.75f;
 };
 

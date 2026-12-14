@@ -35,7 +35,7 @@ const std::string options =
     "    --uiScale [FACTOR]             Additional UI scale multiplier applied on top of detected device scale\n"
     "    --font [FILENAME]              Specify the name of the custom font file to use.  If not specified the default font will be used.\n"
     "    --fontSize [SIZE]              Specify font size to use for the custom font.  If not specified a default of 18 will be used.\n"
-    "    --captureFilename [FILENAME]   Specify the filename to which the first rendered frame should be written\n"
+    "    --captureFilename [FILENAME]   Specify the filename to which the rendered frame should be written\n"
     "    --renderBackend [NAME]         Specify the initial render backend (e.g. GLSL)\n"
     "    --renderPass [NAME]            Specify the render pass to display (e.g. combined, albedo)\n"
     "    --denoise [true|false]         Enable the CPU denoiser (default true)\n"
@@ -92,6 +92,7 @@ int main(int argc, char* const argv[])
     int denoiseStartSample = 16;
     float denoiseThreshold = 1.5f;
     int maxSamples = 4096;
+    bool samplesSpecified = false;
     float lightIntensity = 0.75f;
     bool pinsOnBorder = true;
     std::string pinShape = "circle";
@@ -168,6 +169,7 @@ int main(int argc, char* const argv[])
         else if (token == "--samples")
         {
             parseToken(nextToken, "integer", maxSamples);
+            samplesSpecified = true;
         }
         else if (token == "--lightIntensity")
         {
@@ -323,6 +325,10 @@ int main(int argc, char* const argv[])
     graph->setDenoiseStartSample(denoiseStartSample);
     graph->setDenoiseThreshold(std::max(1.0f, denoiseThreshold));
     graph->setMaxSamples(maxSamples);
+    if (samplesSpecified)
+    {
+        graph->setCaptureSamples(std::max(1, maxSamples));
+    }
     graph->setLightIntensity(lightIntensity);
     if (!captureFilename.empty())
     {

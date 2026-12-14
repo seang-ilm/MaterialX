@@ -413,6 +413,15 @@ void RenderView::setMaxSamples(int samples)
     }
 }
 
+void RenderView::setCaptureSamples(int samples)
+{
+    _settings.captureSamples = samples;
+    if (_activePipeline)
+    {
+        applySettings(*_activePipeline);
+    }
+}
+
 void RenderView::setLightIntensity(float intensity)
 {
     _settings.lightIntensity = intensity;

@@ -994,7 +994,10 @@ void OslTestRenderPipeline::render()
 
     if (_captureRequested && _image)
     {
-        const int captureSamples = std::min(16, std::max(1, _settings.maxSamples));
+        // Honor an explicitly requested capture sample count, but never wait
+        // beyond the maximum number of samples the renderer will produce.
+        const int captureSamples =
+            std::max(1, std::min(_settings.captureSamples, _settings.maxSamples));
         if (_samplesDone >= captureSamples)
         {
             mx::ImagePtr saveImage = _image;

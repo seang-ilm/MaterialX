@@ -236,7 +236,7 @@ The following are common command-line options for MaterialXGraphEditor, and a co
 - `--mesh [FILENAME]` : Specify the filename of the OBJ or glTF mesh to be displayed in the graph editor
 - `--path [FILEPATH]` : Specify an additional data search path location (e.g. '/projects/MaterialX').  This absolute path will be queried when locating data libraries, XInclude references, and referenced images.
 - `--library [FILEPATH]` : Specify an additional data library folder (e.g. 'vendorlib', 'studiolib').  This relative path will be appended to each location in the data search path when loading data libraries.
-- `--captureFilename [FILENAME]` : Specify the filename to which the first rendered frame should be written
+- `--captureFilename [FILENAME]` : Specify the filename to which the rendered frame should be written.  For the OSL testrender backend, the capture waits for the sample count given by `--samples`; if `--samples` is not specified, it captures after 16 samples.
 
 ## Known Limitations
 

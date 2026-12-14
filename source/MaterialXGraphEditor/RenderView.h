@@ -166,6 +166,9 @@ class RenderView
     /// Set the maximum number of samples rendered.
     void setMaxSamples(int samples);
 
+    /// Set the number of samples to render before capturing a frame.
+    void setCaptureSamples(int samples);
+
     /// Set a multiplier for the environment lighting intensity.
     void setLightIntensity(float intensity);
 
